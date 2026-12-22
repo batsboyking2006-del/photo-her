@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Photo Touch</title>
+  <style>
+    body { font-family: Arial, sans-serif; background: #111; color: #fff; text-align: center; padding: 20px; }
+    .box { max-width: 720px; margin: auto; background: #1d1d1d; padding: 20px; border-radius: 12px; }
+    canvas { max-width: 100%; border-radius: 8px; margin: 14px 0; background: #000; }
+    .controls { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; text-align: left; }
+    label { font-size: 13px; display: flex; flex-direction: column; gap: 4px; }
+    .btns { margin-top: 16px; display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+    button, .upload { background: #2ea043; color: #fff; border: none; padding: 10px 16px; border-radius: 8px; cursor: pointer; font-size: 14px; }
+    button.sec { background: #333; }
+  </style>
+</head>
+<body>
+  <div class="box">
+    <h2>Photo Touch</h2>
+    <div class="btns">
+      <label class="upload">Choose Photo <input type="file" id="fileInput" accept="image/*" hidden></label>
+      <button class="sec" id="resetBtn">Reset</button>
+      <button id="saveBtn">Download</button>
+    </div>
+    <canvas id="canvas"></canvas>
+    <div class="controls">
+      <label>Brightness <input type="range" id="b" min="50" max="150" value="100"></label>
+      <label>Contrast <input type="range" id="c" min="50" max="150" value="100"></label>
+      <label>Saturation <input type="range" id="s" min="0" max="200" value="100"></label>
+      <label>Warmth (Sepia) <input type="range" id="w" min="0" max="100" value="0"></label>
+      <label>Soft Skin (Blur) <input type="range" id="bl" min="0" max="6" step="0.5" value="0"></label>
+    </div>
+  </div>
+  <script>
+    const canvas = document.getElementById('canvas');
+    const ctx = canvas.getContext('2d');
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+
+    const ids = ['b', 'c', 's', 'w', 'bl'];
+    const getFilter = () => {
+      const [b, c, s, w, bl] = ids.map(id => document.getElementById(id).value);
+      return `brightness(${b}%) contrast(${c}%) saturate(${s}%) sepia(${w}%) blur(${bl}px)`;
+    };
+
+    function draw() {
+      if (!img.complete || !img.naturalWidth) return;
+      canvas.width = img.naturalWidth;
+      canvas.height = img.naturalHeight;
+      ctx.filter = getFilter();
+      ctx.drawImage(img, 0, 0);
+    }
+
+    img.onload = draw;
+    img.src = 'Goku.jpg';
+
+    ids.forEach(id => document.getElementById(id).addEventListener('input', draw));
+    document.getElementById('fileInput').addEventListener('change', e => {
+      const file = e.target.files[0];
+      if (!file) return;
+      img.src = URL.createObjectURL(file);
+    });
+    document.getElementById('resetBtn').addEventListener('click', () => {
+      document.getElementById('b').value = 100;
+      document.getElementById('c').value = 100;
+      document.getElementById('s').value = 100;
+      document.getElementById('w').value = 0;
+      document.getElementById('bl').value = 0;
+      draw();
+    });
+    document.getElementById('saveBtn').addEventListener('click', () => {
+      const a = document.createElement('a');
+      a.download = 'retouched.png';
+      a.href = canvas.toDataURL('image/png');
+      a.click();
+    });
+  </script>
+</body>
+</html>
