@@ -3,77 +3,177 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Photo Touch</title>
+  <title>ASCII Photo Reveal</title>
   <style>
-    body { font-family: Arial, sans-serif; background: #111; color: #fff; text-align: center; padding: 20px; }
-    .box { max-width: 720px; margin: auto; background: #1d1d1d; padding: 20px; border-radius: 12px; }
-    canvas { max-width: 100%; border-radius: 8px; margin: 14px 0; background: #000; }
-    .controls { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; text-align: left; }
-    label { font-size: 13px; display: flex; flex-direction: column; gap: 4px; }
-    .btns { margin-top: 16px; display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
-    button, .upload { background: #2ea043; color: #fff; border: none; padding: 10px 16px; border-radius: 8px; cursor: pointer; font-size: 14px; }
-    button.sec { background: #333; }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 16px;
+      background: #070709;
+      color: #e6e6e6;
+      font-family: "Courier New", Courier, monospace;
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      min-height: 100vh;
+    }
+    h2 {
+      margin: 8px 0 12px;
+      font-size: 16px;
+      letter-spacing: 2px;
+      color: #fff;
+      font-weight: normal;
+    }
+    .controls {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      justify-content: center;
+      margin-bottom: 14px;
+    }
+    button, .upload {
+      background: #1c1c22;
+      color: #fff;
+      border: 1px solid #333;
+      padding: 8px 14px;
+      border-radius: 6px;
+      font-family: inherit;
+      font-size: 13px;
+      cursor: pointer;
+    }
+    button:hover, .upload:hover { background: #2c2c36; }
+    #screen {
+      background: #000;
+      border: 1px solid #222;
+      border-radius: 8px;
+      padding: 10px;
+      overflow: auto;
+      max-width: 100%;
+      box-shadow: 0 0 30px rgba(255, 255, 255, 0.05);
+    }
+    pre {
+      margin: 0;
+      font-size: 7px;
+      line-height: 7px;
+      letter-spacing: 1px;
+      color: #fff;
+      text-align: left;
+      white-space: pre;
+      user-select: none;
+    }
+    .hint {
+      margin-top: 12px;
+      font-size: 11px;
+      color: #777;
+    }
   </style>
 </head>
 <body>
-  <div class="box">
-    <h2>Photo Touch</h2>
-    <div class="btns">
-      <label class="upload">Choose Photo <input type="file" id="fileInput" accept="image/*" hidden></label>
-      <button class="sec" id="resetBtn">Reset</button>
-      <button id="saveBtn">Download</button>
-    </div>
-    <canvas id="canvas"></canvas>
-    <div class="controls">
-      <label>Brightness <input type="range" id="b" min="50" max="150" value="100"></label>
-      <label>Contrast <input type="range" id="c" min="50" max="150" value="100"></label>
-      <label>Saturation <input type="range" id="s" min="0" max="200" value="100"></label>
-      <label>Warmth (Sepia) <input type="range" id="w" min="0" max="100" value="0"></label>
-      <label>Soft Skin (Blur) <input type="range" id="bl" min="0" max="6" step="0.5" value="0"></label>
-    </div>
+  <h2>&lt;turning your photo into code /&gt;</h2>
+
+  <div class="controls">
+    <button id="replayBtn">Replay Animation</button>
+    <label class="upload">Choose Photo <input type="file" id="fileInput" accept="image/*" hidden></label>
   </div>
+
+  <div id="screen">
+    <pre id="ascii"></pre>
+  </div>
+
+  <p class="hint">Tip: Best with close-up portraits or eyes on a clean background.</p>
+
   <script>
-    const canvas = document.getElementById('canvas');
-    const ctx = canvas.getContext('2d');
+    const asciiEl = document.getElementById('ascii');
+    const replayBtn = document.getElementById('replayBtn');
+    const fileInput = document.getElementById('fileInput');
+
+    const CHARS = " .'`^\",:;Il!i><~+_-?][}{1)(|/tfjrxnuvczXYUJCLQ0OZmwqpdbkhao*#MW&8%B@$";
+    const COLS = 110; // Higher = more detail, smaller font
+
     const img = new Image();
     img.crossOrigin = 'anonymous';
+    let targetGrid = [];
+    let animFrame = null;
 
-    const ids = ['b', 'c', 's', 'w', 'bl'];
-    const getFilter = () => {
-      const [b, c, s, w, bl] = ids.map(id => document.getElementById(id).value);
-      return `brightness(${b}%) contrast(${c}%) saturate(${s}%) sepia(${w}%) blur(${bl}px)`;
-    };
+    function buildGrid(image) {
+      const canvas = document.createElement('canvas');
+      const ctx = canvas.getContext('2d');
+      const aspect = image.naturalHeight / image.naturalWidth;
+      const rows = Math.max(20, Math.round(COLS * aspect * 0.55));
 
-    function draw() {
-      if (!img.complete || !img.naturalWidth) return;
-      canvas.width = img.naturalWidth;
-      canvas.height = img.naturalHeight;
-      ctx.filter = getFilter();
-      ctx.drawImage(img, 0, 0);
+      canvas.width = COLS;
+      canvas.height = rows;
+      ctx.drawImage(image, 0, 0, COLS, rows);
+
+      const data = ctx.getImageData(0, 0, COLS, rows).data;
+      const grid = [];
+
+      for (let y = 0; y < rows; y++) {
+        let line = [];
+        for (let x = 0; x < COLS; x++) {
+          const i = (y * COLS + x) * 4;
+          const r = data[i], g = data[i + 1], b = data[i + 2];
+          const brightness = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+          const charIdx = Math.floor(brightness * (CHARS.length - 1));
+          line.push({
+            final: CHARS[charIdx],
+            revealAt: Math.random() * 0.85 // Random staggered reveal like the reel
+          });
+        }
+        grid.push(line);
+      }
+      return grid;
     }
 
-    img.onload = draw;
+    function startAnimation() {
+      if (!targetGrid.length) return;
+      if (animFrame) cancelAnimationFrame(animFrame);
+
+      const start = performance.now();
+      const duration = 4500; // 4.5 seconds reveal
+
+      function tick(now) {
+        const progress = Math.min(1, (now - start) / duration);
+        let out = '';
+
+        for (let y = 0; y < targetGrid.length; y++) {
+          const row = targetGrid[y];
+          for (let x = 0; x < row.length; x++) {
+            const cell = row[x];
+            if (progress >= cell.revealAt + 0.12) {
+              out += cell.final;
+            } else if (progress >= cell.revealAt - 0.1) {
+              out += CHARS[Math.floor(Math.random() * CHARS.length)];
+            } else {
+              out += ' ';
+            }
+          }
+          out += '\n';
+        }
+
+        asciiEl.textContent = out;
+        if (progress < 1) {
+          animFrame = requestAnimationFrame(tick);
+        }
+      }
+
+      animFrame = requestAnimationFrame(tick);
+    }
+
+    img.onload = () => {
+      targetGrid = buildGrid(img);
+      startAnimation();
+    };
+
+    // Loads your uploaded Goku.jpg by default
     img.src = 'Goku.jpg';
 
-    ids.forEach(id => document.getElementById(id).addEventListener('input', draw));
-    document.getElementById('fileInput').addEventListener('change', e => {
+    replayBtn.addEventListener('click', startAnimation);
+    fileInput.addEventListener('change', (e) => {
       const file = e.target.files[0];
       if (!file) return;
       img.src = URL.createObjectURL(file);
-    });
-    document.getElementById('resetBtn').addEventListener('click', () => {
-      document.getElementById('b').value = 100;
-      document.getElementById('c').value = 100;
-      document.getElementById('s').value = 100;
-      document.getElementById('w').value = 0;
-      document.getElementById('bl').value = 0;
-      draw();
-    });
-    document.getElementById('saveBtn').addEventListener('click', () => {
-      const a = document.createElement('a');
-      a.download = 'retouched.png';
-      a.href = canvas.toDataURL('image/png');
-      a.click();
     });
   </script>
 </body>
