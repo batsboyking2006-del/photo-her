@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>ASCII Photo Reveal</title>
+  <title>ASCII Photo Reveal (B&amp;W)</title>
   <style>
     * { box-sizing: border-box; }
     body {
@@ -27,19 +27,19 @@
     }
     .controls {
       display: flex;
-      gap: 10px;
+      gap: 8px;
       flex-wrap: wrap;
       justify-content: center;
-      margin-bottom: 14px;
+      margin-bottom: 12px;
     }
     button, .upload {
       background: #1c1c22;
       color: #fff;
       border: 1px solid #333;
-      padding: 8px 14px;
+      padding: 8px 13px;
       border-radius: 6px;
       font-family: inherit;
-      font-size: 13px;
+      font-size: 12px;
       cursor: pointer;
     }
     button:hover, .upload:hover { background: #2c2c36; }
@@ -48,112 +48,112 @@
       border: 1px solid #222;
       border-radius: 8px;
       padding: 10px;
-      overflow: auto;
       max-width: 100%;
-      box-shadow: 0 0 30px rgba(255, 255, 255, 0.05);
+      box-shadow: 0 0 32px rgba(255, 255, 255, 0.06);
     }
-    pre {
-      margin: 0;
-      font-size: 7px;
-      line-height: 7px;
-      letter-spacing: 1px;
-      color: #fff;
-      text-align: left;
-      white-space: pre;
-      user-select: none;
-    }
-    .hint {
-      margin-top: 12px;
-      font-size: 11px;
-      color: #777;
-    }
+    canvas { display: block; max-width: 100%; height: auto; }
+    .hint { margin-top: 10px; font-size: 11px; color: #777; }
   </style>
 </head>
 <body>
-  <h2>&lt;turning your photo into code /&gt;</h2>
+  <h2>&lt;ascii photo reveal /&gt;</h2>
 
   <div class="controls">
-    <button id="replayBtn">Replay Animation</button>
-    <label class="upload">Choose Photo <input type="file" id="fileInput" accept="image/*" hidden></label>
+    <label class="upload">Choose Photo <input type="file" id="photoInput" accept="image/*" hidden></label>
+    <button id="replayBtn">Replay Reveal</button>
+    <button id="downloadPngBtn">Download PNG</button>
   </div>
 
   <div id="screen">
-    <pre id="ascii"></pre>
+    <canvas id="asciiCanvas"></canvas>
   </div>
 
-  <p class="hint">Tip: Best with close-up portraits or eyes on a clean background.</p>
+  <p class="hint">Black &amp; White ASCII photo reveal. Uploads stay local in your browser.</p>
 
   <script>
-    const asciiEl = document.getElementById('ascii');
-    const replayBtn = document.getElementById('replayBtn');
-    const fileInput = document.getElementById('fileInput');
-
+    const DEFAULT_PHOTO = 'Goku.jpg';
     const CHARS = " .'`^\",:;Il!i><~+_-?][}{1)(|/tfjrxnuvczXYUJCLQ0OZmwqpdbkhao*#MW&8%B@$";
-    const COLS = 110; // Higher = more detail, smaller font
+    const COLS = 115;
+    const CELL_W = 7;
+    const CELL_H = 10;
+
+    const canvas = document.getElementById('asciiCanvas');
+    const ctx = canvas.getContext('2d');
+    const sampleCanvas = document.createElement('canvas');
+    const sctx = sampleCanvas.getContext('2d');
+
+    const photoInput = document.getElementById('photoInput');
+    const replayBtn = document.getElementById('replayBtn');
+    const downloadPngBtn = document.getElementById('downloadPngBtn');
 
     const img = new Image();
     img.crossOrigin = 'anonymous';
-    let targetGrid = [];
+
+    let cells = [];
     let animFrame = null;
 
-    function buildGrid(image) {
-      const canvas = document.createElement('canvas');
-      const ctx = canvas.getContext('2d');
-      const aspect = image.naturalHeight / image.naturalWidth;
-      const rows = Math.max(20, Math.round(COLS * aspect * 0.55));
+    function buildCells(image) {
+      const aspect = image.naturalHeight / Math.max(1, image.naturalWidth);
+      const rows = Math.max(24, Math.round(COLS * aspect * (CELL_W / CELL_H)));
 
-      canvas.width = COLS;
-      canvas.height = rows;
-      ctx.drawImage(image, 0, 0, COLS, rows);
+      sampleCanvas.width = COLS;
+      sampleCanvas.height = rows;
+      sctx.drawImage(image, 0, 0, COLS, rows);
+      const data = sctx.getImageData(0, 0, COLS, rows).data;
 
-      const data = ctx.getImageData(0, 0, COLS, rows).data;
-      const grid = [];
+      canvas.width = COLS * CELL_W;
+      canvas.height = rows * CELL_H;
 
+      const list = [];
       for (let y = 0; y < rows; y++) {
-        let line = [];
         for (let x = 0; x < COLS; x++) {
           const i = (y * COLS + x) * 4;
-          const r = data[i], g = data[i + 1], b = data[i + 2];
-          const brightness = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
-          const charIdx = Math.floor(brightness * (CHARS.length - 1));
-          line.push({
-            final: CHARS[charIdx],
-            revealAt: Math.random() * 0.85 // Random staggered reveal like the reel
+          const lum = (0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2]) / 255;
+          const charIdx = Math.min(CHARS.length - 1, Math.floor(lum * CHARS.length));
+          list.push({
+            x,
+            y,
+            finalChar: CHARS[charIdx],
+            revealAt: Math.random() * 0.85
           });
         }
-        grid.push(line);
       }
-      return grid;
+      return list;
     }
 
-    function startAnimation() {
-      if (!targetGrid.length) return;
+    function startReveal() {
+      if (!cells.length) return;
       if (animFrame) cancelAnimationFrame(animFrame);
 
       const start = performance.now();
-      const duration = 4500; // 4.5 seconds reveal
+      const duration = 3400;
 
       function tick(now) {
-        const progress = Math.min(1, (now - start) / duration);
-        let out = '';
+        const p = Math.min(1, (now - start) / duration);
+        ctx.fillStyle = '#000';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.font = `${CELL_H}px "Courier New", monospace`;
+        ctx.textBaseline = 'top';
 
-        for (let y = 0; y < targetGrid.length; y++) {
-          const row = targetGrid[y];
-          for (let x = 0; x < row.length; x++) {
-            const cell = row[x];
-            if (progress >= cell.revealAt + 0.12) {
-              out += cell.final;
-            } else if (progress >= cell.revealAt - 0.1) {
-              out += CHARS[Math.floor(Math.random() * CHARS.length)];
-            } else {
-              out += ' ';
-            }
+        for (let i = 0; i < cells.length; i++) {
+          const c = cells[i];
+          let ch = ' ';
+          let alpha = 1;
+
+          if (p >= c.revealAt + 0.12) {
+            ch = c.finalChar;
+          } else if (p >= c.revealAt - 0.12) {
+            ch = CHARS[Math.floor(Math.random() * CHARS.length)];
+            alpha = 0.72;
+          } else {
+            continue;
           }
-          out += '\n';
+
+          ctx.fillStyle = `rgba(255, 255, 255, ${alpha})`;
+          ctx.fillText(ch, c.x * CELL_W, c.y * CELL_H);
         }
 
-        asciiEl.textContent = out;
-        if (progress < 1) {
+        if (p < 1) {
           animFrame = requestAnimationFrame(tick);
         }
       }
@@ -162,18 +162,24 @@
     }
 
     img.onload = () => {
-      targetGrid = buildGrid(img);
-      startAnimation();
+      cells = buildCells(img);
+      startReveal();
     };
+    img.src = DEFAULT_PHOTO;
 
-    // Loads your uploaded Goku.jpg by default
-    img.src = 'Goku.jpg';
-
-    replayBtn.addEventListener('click', startAnimation);
-    fileInput.addEventListener('change', (e) => {
+    photoInput.addEventListener('change', (e) => {
       const file = e.target.files[0];
       if (!file) return;
       img.src = URL.createObjectURL(file);
+    });
+
+    replayBtn.addEventListener('click', startReveal);
+
+    downloadPngBtn.addEventListener('click', () => {
+      const a = document.createElement('a');
+      a.download = 'ascii-photo-bw.png';
+      a.href = canvas.toDataURL('image/png');
+      a.click();
     });
   </script>
 </body>
